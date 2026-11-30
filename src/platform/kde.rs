@@ -71,7 +71,7 @@ impl KdeWaylandTracker {
         );
     }
 
-    fn kwin_is_script_loaded(conn: &gio::DBusConnection, plugin_name: &str) -> bool {
+    fn kwin_is_script_loaded(conn: &gio::DBusConnection, plugin_name: &str) -> Option<bool> {
         let params = glib::Variant::tuple_from_iter([glib::Variant::from(plugin_name)]);
         conn.call_sync(
             Some("org.kde.KWin"),
@@ -81,12 +81,11 @@ impl KdeWaylandTracker {
             Some(&params),
             None,
             gio::DBusCallFlags::NONE,
-            500,
+            1500,
             gio::Cancellable::NONE,
         )
         .ok()
         .and_then(|reply| reply.child_value(0).get::<bool>())
-        .unwrap_or(false)
     }
 
     fn kwin_load_and_run_script(
@@ -691,7 +690,9 @@ impl WindowTracker for KdeWaylandTracker {
                             loop_watch.quit();
                             return glib::ControlFlow::Break;
                         }
-                        if !Self::kwin_is_script_loaded(&conn_watch, LISTENER_PLUGIN_NAME) {
+                        if Self::kwin_is_script_loaded(&conn_watch, LISTENER_PLUGIN_NAME)
+                            == Some(false)
+                        {
                             let _ = Self::kwin_load_and_run_script(
                                 &conn_watch,
                                 LISTENER_PLUGIN_NAME,

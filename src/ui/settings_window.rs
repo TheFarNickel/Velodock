@@ -990,23 +990,23 @@ fn build_motion_tab(
         &lift_scale,
     ));
 
-    let smooth_scale = gtk4::Scale::with_range(gtk4::Orientation::Horizontal, 0.3, 2.0, 0.05);
-    smooth_scale.set_value(cfg.animation_smoothness);
+    let smooth_scale = gtk4::Scale::with_range(gtk4::Orientation::Horizontal, 5.0, 200.0, 5.0);
+    smooth_scale.set_value((cfg.animation_smoothness * 100.0).clamp(5.0, 200.0));
     smooth_scale.set_size_request(210, -1);
     smooth_scale.set_draw_value(true);
-    smooth_scale.set_digits(2);
+    smooth_scale.set_digits(0);
     smooth_scale.set_value_pos(gtk4::PositionType::Right);
     {
         let st = state.clone();
         let cb = on_changed.clone();
         smooth_scale.connect_value_changed(move |s| {
-            st.borrow_mut().config.dock.animation_smoothness = s.value();
+            st.borrow_mut().config.dock.animation_smoothness = s.value() / 100.0;
             notify_change(&st, &cb);
         });
     }
     hover_card.append(&row_with_widget(
         "Spring Smoothness",
-        Some("Lower = snappy, higher = silky glide"),
+        Some("5–200 (lower = snappy & crisp, 100 = default, higher = silky glide)"),
         &smooth_scale,
     ));
     content.append(&hover_card);

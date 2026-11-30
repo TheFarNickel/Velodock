@@ -101,7 +101,7 @@ impl DockPhysics {
         bounce_intensity: f64,
         launch_animation: LaunchAnimation,
     ) {
-        let s = smoothness.clamp(0.3, 2.0);
+        let s = smoothness.clamp(0.05, 2.0);
         self.smoothness = s;
         self.bounce_intensity = bounce_intensity.clamp(0.4, 1.8);
         self.launch_animation = launch_animation;
@@ -143,20 +143,24 @@ impl DockPhysics {
     }
 
     pub fn ensure_item(&mut self, key: &str, pop_in: bool) -> &mut ItemAnimState {
-        let s = self.smoothness;
+        let s = self.smoothness.clamp(0.05, 2.0);
         self.items.entry(key.to_string()).or_insert_with(|| {
             let mut st = ItemAnimState::new(if pop_in { 0.0 } else { 1.0 });
-            let k_scale = 320.0 / s;
-            st.scale.stiffness = k_scale;
-            st.scale.damping = 2.0 * k_scale.sqrt() * 0.94;
-            st.hover_lift.stiffness = k_scale;
-            st.hover_lift.damping = 2.0 * k_scale.sqrt() * 0.90;
-            let k_shift = 280.0 / s;
-            st.hover_shift.stiffness = k_shift;
-            st.hover_shift.damping = 2.0 * k_shift.sqrt() * 0.88;
-            let k_ang = 240.0 / s;
-            st.hover_angle.stiffness = k_ang;
-            st.hover_angle.damping = 2.0 * k_ang.sqrt() * 0.56;
+            let tune = |spring: &mut Spring, base_k: f64, damp_ratio: f64| {
+                let k = base_k / s;
+                spring.stiffness = k;
+                spring.damping = 2.0 * k.sqrt() * damp_ratio;
+            };
+            tune(&mut st.scale, 320.0, 0.94);
+            tune(&mut st.hover_sx, 300.0, 0.88);
+            tune(&mut st.hover_sy, 300.0, 0.88);
+            tune(&mut st.hover_skew, 280.0, 0.90);
+            tune(&mut st.hover_lift, 320.0, 0.90);
+            tune(&mut st.hover_shift, 280.0, 0.88);
+            tune(&mut st.hover_angle, 240.0, 0.56);
+            tune(&mut st.hover_glow, 240.0, 0.96);
+            tune(&mut st.presence, 250.0, 0.92);
+            tune(&mut st.drag_shift, 290.0, 0.94);
             st
         })
     }

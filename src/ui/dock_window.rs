@@ -830,7 +830,14 @@ impl DockWindow {
                     rt.physics
                         .items
                         .get(&it.key)
-                        .map(|a| a.scale.value * a.presence.value)
+                        .map(|a| {
+                            let v = a.scale.value * a.presence.value;
+                            if v.is_finite() {
+                                v.clamp(0.0, max_scale * 1.5)
+                            } else {
+                                1.0
+                            }
+                        })
                         .unwrap_or(1.0)
                 })
                 .collect();
