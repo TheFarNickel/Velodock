@@ -85,7 +85,28 @@ impl SettingsWindow {
         stack.set_transition_type(gtk4::StackTransitionType::Crossfade);
         stack.set_transition_duration(140);
 
-        let styles_page = build_styles_tab(state.clone(), on_config_changed.clone());
+        let on_preset_applied: Rc<dyn Fn()> = {
+            let stack_c = stack.clone();
+            let st_c = state.clone();
+            let cb_c = on_config_changed.clone();
+            Rc::new(move || {
+                let replace = |name: &str, page: gtk4::ScrolledWindow| {
+                    if let Some(old) = stack_c.child_by_name(name) {
+                        stack_c.remove(&old);
+                    }
+                    stack_c.add_named(&page, Some(name));
+                };
+                replace("motion", build_motion_tab(st_c.clone(), cb_c.clone()));
+                replace("behavior", build_behavior_tab(st_c.clone(), cb_c.clone()));
+                replace("appearance", build_appearance_tab(st_c.clone(), cb_c.clone()));
+            })
+        };
+
+        let styles_page = build_styles_tab(
+            state.clone(),
+            on_config_changed.clone(),
+            on_preset_applied,
+        );
         let position_page = build_position_tab(state.clone(), on_config_changed.clone());
         let motion_page = build_motion_tab(state.clone(), on_config_changed.clone());
         let behavior_page = build_behavior_tab(state.clone(), on_config_changed.clone());
@@ -119,7 +140,7 @@ impl SettingsWindow {
                 "styles",
                 "Dock Styles",
                 "view-grid-symbolic",
-                "styles preset floating attached 3d glass panel neon capsule minimal",
+                "styles preset macos floating attached 3d glass panel neon capsule minimal",
             ),
             (
                 "position",
@@ -317,6 +338,7 @@ fn notify_change(state: &Rc<RefCell<AppState>>, on_changed: &Rc<dyn Fn()>) {
 fn build_styles_tab(
     state: Rc<RefCell<AppState>>,
     on_changed: Rc<dyn Fn()>,
+    on_preset_applied: Rc<dyn Fn()>,
 ) -> gtk4::ScrolledWindow {
     let content = page_container(
         "Dock Styles",
@@ -336,7 +358,30 @@ fn build_styles_tab(
     preset_row.set_column_spacing(8);
     preset_row.set_selection_mode(gtk4::SelectionMode::None);
 
-    let presets: [(&str, fn(&mut crate::config::Config)); 6] = [
+    let presets: [(&str, fn(&mut crate::config::Config)); 7] = [
+        ("macOS Classic", |c| {
+            c.appearance.style = DockStyle::Floating;
+            c.appearance.theme = ThemeMode::Auto;
+            c.appearance.opacity = 0.68;
+            c.appearance.corner_radius = 18;
+            c.appearance.edge_margin = 6;
+            c.appearance.border_width = 1.0;
+            c.appearance.custom_tint = None;
+            c.appearance.custom_indicator = None;
+            c.appearance.show_separators = true;
+            c.appearance.adaptive_aura = false;
+            c.appearance.cursor_sheen = false;
+            c.appearance.hover_highlight = false;
+            c.appearance.icon_shadow = true;
+            c.dock.magnification = true;
+            c.dock.magnification_scale = 1.50;
+            c.dock.magnification_spread = 2.6;
+            c.dock.hover_lift = 0.0;
+            c.dock.hover_animation = HoverAnimation::Wave;
+            c.dock.launch_animation = LaunchAnimation::Bounce;
+            c.dock.indicator_style = IndicatorStyle::Dot;
+            c.dock.animation_smoothness = 0.20;
+        }),
         ("Frosted Clean", |c| {
             c.appearance.style = DockStyle::Floating;
             c.appearance.theme = ThemeMode::Auto;
@@ -404,13 +449,29 @@ fn build_styles_tab(
             c.dock.indicator_style = IndicatorStyle::Underline;
         }),
     ];
+    let cards: Rc<RefCell<Vec<(DockStyle, gtk4::Button)>>> = Rc::new(RefCell::new(Vec::new()));
+
     for (label, apply_fn) in presets {
         let btn = gtk4::Button::with_label(label);
         let st_c = state.clone();
         let cb_c = on_changed.clone();
+        let cards_c = cards.clone();
+        let refresh_c = on_preset_applied.clone();
         btn.connect_clicked(move |_| {
-            apply_fn(&mut st_c.borrow_mut().config);
+            let new_style = {
+                let mut st = st_c.borrow_mut();
+                apply_fn(&mut st.config);
+                st.config.appearance.style
+            };
             notify_change(&st_c, &cb_c);
+            for (s, b) in cards_c.borrow().iter() {
+                if *s == new_style {
+                    b.add_css_class("selected");
+                } else {
+                    b.remove_css_class("selected");
+                }
+            }
+            refresh_c();
         });
         preset_row.insert(&btn, -1);
     }
@@ -426,7 +487,6 @@ fn build_styles_tab(
     flow.set_selection_mode(gtk4::SelectionMode::None);
 
     let current_style = state.borrow().config.appearance.style;
-    let cards: Rc<RefCell<Vec<(DockStyle, gtk4::Button)>>> = Rc::new(RefCell::new(Vec::new()));
 
     for &style in DockStyle::ALL {
         let btn = gtk4::Button::new();
@@ -990,23 +1050,23 @@ fn build_motion_tab(
         &lift_scale,
     ));
 
-    let smooth_scale = gtk4::Scale::with_range(gtk4::Orientation::Horizontal, 0.3, 2.0, 0.05);
-    smooth_scale.set_value(cfg.animation_smoothness);
+    let smooth_scale = gtk4::Scale::with_range(gtk4::Orientation::Horizontal, 5.0, 200.0, 5.0);
+    smooth_scale.set_value((cfg.animation_smoothness * 100.0).clamp(5.0, 200.0));
     smooth_scale.set_size_request(210, -1);
     smooth_scale.set_draw_value(true);
-    smooth_scale.set_digits(2);
+    smooth_scale.set_digits(0);
     smooth_scale.set_value_pos(gtk4::PositionType::Right);
     {
         let st = state.clone();
         let cb = on_changed.clone();
         smooth_scale.connect_value_changed(move |s| {
-            st.borrow_mut().config.dock.animation_smoothness = s.value();
+            st.borrow_mut().config.dock.animation_smoothness = s.value() / 100.0;
             notify_change(&st, &cb);
         });
     }
     hover_card.append(&row_with_widget(
         "Spring Smoothness",
-        Some("Lower = snappy, higher = silky glide"),
+        Some("5–200 (lower = snappy & crisp, 100 = default, higher = silky glide)"),
         &smooth_scale,
     ));
     content.append(&hover_card);

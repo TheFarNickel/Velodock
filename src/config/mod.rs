@@ -469,7 +469,7 @@ impl Config {
             0.0
         };
         self.dock.animation_smoothness = if self.dock.animation_smoothness.is_finite() {
-            self.dock.animation_smoothness.clamp(0.3, 2.0)
+            self.dock.animation_smoothness.clamp(0.05, 2.0)
         } else {
             1.0
         };
